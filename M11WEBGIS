@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGIS DIY - Rayyainiaca</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; }
+        #map { height: 100vh; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Set view ke arah Yogyakarta
+        var map = L.map('map').setView([-7.801, 110.364], 10);
+
+        // Basemap OpenStreetMap
+        var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        // 1. LAYER WMS (Sesuai link DIY_WMS kamu)
+        var wmsLayer = L.tileLayer.wms("http://localhost:8080/geoserver/DIY_WMS/wms", {
+            layers: 'DIY:Batas_administrasi_DIY_LENGKAP',
+            format: 'image/png',
+            transparent: true,
+            attribution: "GeoServer WMS DIY"
+        }).addTo(map);
+
+        // 2. LAYER WFS (Sesuai link GeoJSON kamu)
+        var wfsUrl = "http://localhost:8080/geoserver/DIY/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=DIY%3ABatas_administrasi_DIY_LENGKAP&outputFormat=application%2Fjson&maxFeatures=50";
+
+        fetch(wfsUrl)
+            .then(res => res.json())
+            .then(data => {
+                var wfsLayer = L.geoJson(data, {
+                    style: { color: "red", weight: 2, fillOpacity: 0.2 },
+                    onEachFeature: function (feature, layer) {
+                        // Popup Otomatis (Muncul saat diklik)
+                        var content = "<h4>Info Wilayah</h4>";
+                        for (var key in feature.properties) {
+                            content += "<b>" + key + ":</b> " + feature.properties[key] + "<br>";
+                        }
+                        layer.bindPopup(content);
+                    }
+                }).addTo(map);
+
+                // 3. FITUR TOGGLE LAYER (Sesuai syarat minimal)
+                var overlays = {
+                    "Tampilan Gambar (WMS)": wmsLayer,
+                    "Data Vektor (WFS)": wfsLayer
+                };
+                L.control.layers(null, overlays).addTo(map);
+            })
+            .catch(err => console.log("Cek kembali koneksi GeoServer: ", err));
+    </script>
+</body>
+</html>
