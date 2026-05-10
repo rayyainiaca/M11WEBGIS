@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>WebGIS DIY - Tugas Mandiri</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; display: flex; font-family: sans-serif; }
+        #map { height: 100vh; width: 100%; }
+        .sidebar { width: 300px; background: #222; color: white; padding: 15px; overflow-y: auto; }
+        .section { margin-bottom: 20px; border-bottom: 1px solid #444; padding-bottom: 10px; }
+        .btn { width: 100%; padding: 8px; cursor: pointer; margin-top: 5px; }
+        #info-box { background: white; color: black; padding: 10px; font-size: 11px; margin-top: 10px; min-height: 50px; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="sidebar">
+        <h3>WebGIS DIY Explorer</h3>
+        
+        <div class="section">
+            <p>Bonus: CQL Filter (WFS)</p>
+            <select id="filter-kab" class="btn">
+                <option value="">Tampilkan Semua</option>
+                <option value="KABUPATEN='Sleman'">Kab. Sleman</option>
+                <option value="KABUPATEN='Bantul'">Kab. Bantul</option>
+                <option value="KABUPATEN='Gunungkidul'">Kab. Gunungkidul</option>
+            </select>
+            <button class="btn" onclick="applyFilter()">Apply Filter</button>
+        </div>
+
+        <div class="section">
+            <p>Bonus: WMS vs WFS</p>
+            <button class="btn" onclick="setMode('wms')">Mode WMS (Raster)</button>
+            <button class="btn" onclick="setMode('wfs')">Mode WFS (Vektor)</button>
+        </div>
+
+        <div class="section">
+            <p>Bonus: GetFeatureInfo (WMS)</p>
+            <div id="info-box">Klik peta untuk info WMS...</div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        var map = L.map('map').setView([-7.8, 110.4], 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        // --- PENTING: GANTI URL DI BAWAH INI DENGAN LINK NGROK ANDA ---
+        var baseUrl = "http://localhost:8080/geoserver"; 
+
+        // 1. LAYER WMS
+        var wmsLayer = L.tileLayer.wms(baseUrl + "/DIY_WMS/wms", {
+            layers: 'DIY:Batas_administrasi_DIY_LENGKAP',
+            format: 'image/png',
+            transparent: true
+        }).addTo(map);
+
+        // 2. LAYER WFS + POPUP
+        var wfsLayer;
+        function loadWFS(filter = "") {
+            if (wfsLayer) map.removeLayer(wfsLayer);
+            var url = baseUrl + "/DIY/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=DIY:Batas_administrasi_DIY_LENGKAP&outputFormat=application/json";
+            if (filter) url += "&CQL_FILTER=" + encodeURIComponent(filter);
+
+            fetch(url).then(r => r.json()).then(data => {
+                wfsLayer = L.geoJson(data, {
+                    style: { color: "blue", weight: 2, fillOpacity: 0.1 },
+                    onEachFeature: function(f, l) {
+                        var out = "<b>Atribut WFS:</b><br>";
+                        for (var key in f.properties) { out += key + ": " + f.properties[key] + "<br>"; }
+                        l.bindPopup(out);
+                    }
+                }).addTo(map);
+            });
+        }
+        loadWFS();
+
+        // 3. TOGGLE LAYER
+        L.control.layers(null, {"Tampilan WMS": wmsLayer, "Data WFS": wfsLayer}).addTo(map);
+
+        // FUNGSI BONUS
+        function applyFilter() { loadWFS(document.getElementById('filter-kab').value); }
+        
+        function setMode(type) {
+            if(type === 'wms') { map.addLayer(wmsLayer); map.removeLayer(wfsLayer); } 
+            else { map.addLayer(wfsLayer); map.removeLayer(wmsLayer); }
+        }
+
+        map.on('click', function(e) {
+            var gfiUrl = baseUrl + "/DIY_WMS/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetFeatureInfo&LAYERS=DIY:Batas_administrasi_DIY_LENGKAP&QUERY_LAYERS=DIY:Batas_administrasi_DIY_LENGKAP&INFO_FORMAT=text/html&BBOX="+map.getBounds().toBBoxString()+"&WIDTH="+map.getSize().x+"&HEIGHT="+map.getSize().y+"&X="+Math.round(map.latLngToContainerPoint(e.latlng).x)+"&Y="+Math.round(map.latLngToContainerPoint(e.latlng).y)+"&SRS=EPSG:4326";
+            document.getElementById('info-box').innerHTML = "<iframe src='"+gfiUrl+"' style='width:100%; border:none;'></iframe>";
+        });
+    </script>
+</body>
+</html>
